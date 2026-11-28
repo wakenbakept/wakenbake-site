@@ -44,8 +44,8 @@ STATUS ......... <span>A FERMENTAR</span></pre>
   <div class="feito" data-feito hidden tabindex="-1">
     <span class="sticker">ESTÁS DENTRO</span>
     <p>falta um passo: abre o email que te mandámos e carrega em confirmar. sem isso, não ficas na lista.</p>
-    <p>depois disso, na próxima fornada sabes antes de toda a gente.</p>
-    <p class="nota">não chegou? vê no spam ou nas promoções.</p>
+    <p>não está na caixa de entrada? vê nas promoções ou no spam. vem de <strong>ola@wakenbake.pt</strong>.</p>
+    <p class="nota">depois disso, na próxima fornada sabes antes de toda a gente.</p>
   </div>
 </section>
 
@@ -63,6 +63,16 @@ STATUS ......... <span>A FERMENTAR</span></pre>
     let tsToken = '';
     let tsPedido = false;
     let widget: string | undefined;
+    // A Cloudflare às vezes pede para carregar na caixa «confirme que é humano» (mais em redes partilhadas,
+    // como o Wi-Fi de um evento). Nesse caso avisamos e, depois do clique, a inscrição segue sozinha.
+    let precisaClique = false;
+    let envioPendente = false;
+    const AVISO_CAIXA = 'falta provares que és humano: carrega na caixa da cloudflare aqui em cima. o resto segue sozinho.';
+    const avisarCaixa = () => {
+      aviso.textContent = AVISO_CAIXA;
+      caixa.classList.add('pede');
+      caixa.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
 
     // O Turnstile só carrega quando a pessoa mexe no formulário: a página abre mais depressa no telemóvel.
     const carregarTurnstile = () => {
@@ -80,21 +90,45 @@ STATUS ......... <span>A FERMENTAR</span></pre>
           theme: 'dark',
           language: 'auto',
           size: 'flexible',
-          callback: (t: string) => { tsToken = t; },
+          callback: (t: string) => {
+            tsToken = t;
+            precisaClique = false;
+            caixa.classList.remove('pede');
+            if (envioPendente) {
+              envioPendente = false;
+              aviso.textContent = '';
+              form.requestSubmit();
+            }
+          },
+          'before-interactive-callback': () => {
+            precisaClique = true;
+            if (envioPendente) avisarCaixa();
+          },
+          'after-interactive-callback': () => { precisaClique = false; },
           'expired-callback': () => { tsToken = ''; },
           'error-callback': () => { tsToken = ''; },
         });
       });
       document.head.appendChild(s);
     };
+    // Carrega quando o formulário aparece no ecrã (ou quando a pessoa lhe mexe), para a verificação
+    // estar pronta antes de carregarem em «entrar na lista».
     form.addEventListener('focusin', carregarTurnstile, { once: true });
     form.addEventListener('pointerdown', carregarTurnstile, { once: true });
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entradas) => {
+        if (entradas.some((en) => en.isIntersecting)) { carregarTurnstile(); io.disconnect(); }
+      }, { rootMargin: '200px' });
+      io.observe(form);
+    } else {
+      carregarTurnstile();
+    }
 
     const token = (): Promise<string> => new Promise((resolve) => {
       carregarTurnstile();
       const t0 = Date.now();
       const ver = () => {
-        if (tsToken || Date.now() - t0 > 10000) resolve(tsToken);
+        if (tsToken || precisaClique || Date.now() - t0 > 10000) resolve(tsToken);
         else setTimeout(ver, 200);
       };
       ver();
@@ -104,7 +138,7 @@ STATUS ......... <span>A FERMENTAR</span></pre>
       nome: 'falta o teu nome. só o primeiro chega.',
       dados: 'esse email não parece bem. confirma e tenta outra vez.',
       consentimento: 'falta marcares a caixa para entrares na lista.',
-      'anti-spam': 'a verificação anti-robô falhou. espera uns segundos e tenta outra vez.',
+      'anti-spam': 'a verificação anti-robô não passou. espera dois segundos e carrega outra vez em entrar na lista.',
       geral: 'não deu. tenta outra vez daqui a pouco ou manda DM no instagram.',
     };
 
@@ -122,6 +156,17 @@ STATUS ......... <span>A FERMENTAR</span></pre>
       botao.textContent = 'A ENVIAR…';
       try {
         const turnstile = await token();
+        if (!turnstile) {
+          if (precisaClique) {
+            envioPendente = true;
+            avisarCaixa();
+          } else {
+            aviso.textContent = ERROS['anti-spam'];
+          }
+          botao.disabled = false;
+          botao.textContent = 'ENTRAR NA LISTA';
+          return;
+        }
         const r = await fetch('/api/lista', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -194,6 +239,8 @@ STATUS ......... <span>A FERMENTAR</span></pre>
   .consentimento a { color: var(--osso); text-decoration: underline; text-underline-offset: 3px; }
 
   .cf-turnstile:empty { display: none; }
+  /* A Cloudflare pediu a caixa e a pessoa já carregou em entrar: chama a atenção para ela. */
+  .cf-turnstile.pede { outline: 1px dashed var(--osso); outline-offset: 6px; }
 
   .botao {
     font-family: var(--font-display); font-size: 20px; letter-spacing: 0.5px; color: var(--preto);
