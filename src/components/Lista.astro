@@ -59,7 +59,11 @@ STATUS ......... <span>A FERMENTAR</span></pre>
     const caixa = form.querySelector<HTMLElement>('.cf-turnstile')!;
     // Em local usa a chave de teste da Cloudflare (passa sempre).
     const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-    const sitekey = local ? '1x00000000000000000000AA' : form.dataset.sitekey || '';
+    // Só fora de produção: ?testar-caixa usa a chave de teste da Cloudflare que pede sempre a caixa
+    // «confirme que é humano», para testar esse caminho no staging.
+    const producao = ['wakenbake.pt', 'www.wakenbake.pt'].includes(location.hostname);
+    const testarCaixa = !producao && new URLSearchParams(location.search).has('testar-caixa');
+    const sitekey = testarCaixa ? '3x00000000000000000000FF' : local ? '1x00000000000000000000AA' : form.dataset.sitekey || '';
     let tsToken = '';
     let tsPedido = false;
     let widget: string | undefined;
