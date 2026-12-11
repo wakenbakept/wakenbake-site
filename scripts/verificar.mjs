@@ -7,10 +7,12 @@ const DIST = 'dist';
 const erros = [];
 const erro = (m) => erros.push(m);
 
-const obrigatorios = ['index.html', 'devfest.html', 'privacidade.html', 'confirmado.html', '404.html', 'robots.txt', 'sitemap.xml', '_headers', '.well-known/security.txt'];
+const obrigatorios = ['index.html', 'catering.html', 'llms.txt', 'pedido-recebido.html', 'privacidade.html', 'confirmado.html', '404.html', 'favicon.ico', 'robots.txt', 'sitemap.xml', '_headers', '.well-known/security.txt'];
+if (existsSync(join(DIST, 'devfest.html'))) erro('devfest.html não devia existir: a /devfest é redirecionada pelo Worker');
+if (existsSync(join(DIST, 'eventos.html'))) erro('eventos.html não devia existir: a /eventos é redirecionada para /catering pelo Worker');
 for (const f of obrigatorios) if (!existsSync(join(DIST, f))) erro(`falta ${f}`);
 
-const semIndexar = new Set(['devfest.html', 'confirmado.html', '404.html']);
+const semIndexar = new Set(['pedido-recebido.html', 'confirmado.html', '404.html']);
 const todos = [];
 const andar = (d) => readdirSync(d).forEach((f) => { const p = join(d, f); statSync(p).isDirectory() ? andar(p) : todos.push(p); });
 andar(DIST);
@@ -24,7 +26,8 @@ for (const p of html) {
   const noindex = /<meta name="robots" content="noindex/.test(s);
   if (semIndexar.has(nome) && !noindex) erro(`${nome}: devia ter noindex`);
   if (!semIndexar.has(nome) && noindex) erro(`${nome}: não devia ter noindex`);
-  for (const m of s.matchAll(/<script\b([^>]*)>/g)) if (!/\bsrc=/.test(m[1])) erro(`${nome}: script embutido (a CSP bloqueia)`);
+  // Scripts embutidos não passam na CSP. Exceção: blocos de dados estruturados (ld+json), que não correm.
+  for (const m of s.matchAll(/<script\b([^>]*)>/g)) if (!/\bsrc=/.test(m[1]) && !/type="application\/ld\+json"/.test(m[1])) erro(`${nome}: script embutido (a CSP bloqueia)`);
   if (/—/.test(s)) erro(`${nome}: tem travessão (—)`);
   // Imagens e ficheiros do próprio site que a página pede (src, og:image, ícones) têm de existir.
   for (const m of s.matchAll(/(?:src|content|href)="(?:https:\/\/wakenbake\.pt)?(\/[^"#?]*\.(?:png|svg|jpg|webp|ico|woff2))"/g)) {
@@ -46,7 +49,8 @@ for (const p of todos) {
 }
 
 const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
-if (/devfest|confirmado/.test(sitemap)) erro('sitemap.xml: não deve listar páginas noindex');
+if (/devfest|confirmado|pedido-recebido/.test(sitemap)) erro('sitemap.xml: não deve listar páginas noindex nem redirecionadas');
+if (!/\/catering</.test(sitemap)) erro('sitemap.xml: falta /catering');
 
 if (erros.length) {
   console.error(`✗ ${erros.length} problema(s):\n- ${erros.join('\n- ')}`);

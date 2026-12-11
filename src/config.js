@@ -15,8 +15,23 @@ export const SITE = {
   // para não contar as visitas a dobrar.
   analytics: '',
   lote: '068',
-  // Página oficial do evento (GDG Faro). Ligada na etiqueta do topo da /devfest.
+  // Página oficial do DevFest 2026 (GDG Faro). Ligada na referência da página de eventos.
   devfest: 'https://gdg.community.dev/events/details/google-gdg-faro-presents-devfest-2026-build-secure-amp-scale-in-the-agentic-era/',
+};
+
+// Dados estruturados da marca (schema.org). Só a cidade: a morada não é pública.
+export const ESQUEMA = {
+  '@context': 'https://schema.org',
+  '@type': 'Bakery',
+  name: SITE.nome,
+  url: `${SITE.base}/`,
+  logo: `${SITE.base}/icon-512.png`,
+  image: `${SITE.base}/img/og.png`,
+  description: 'Micropadaria de pão de massa-mãe em Faro. Fornadas ao fim de semana, por encomenda, e pão para eventos.',
+  email: SITE.email,
+  address: { '@type': 'PostalAddress', addressLocality: 'Faro', addressCountry: 'PT' },
+  areaServed: { '@type': 'City', name: 'Faro' },
+  sameAs: [`https://www.instagram.com/${SITE.instagram}/`],
 };
 
 // Link do Instagram que abre a app no telemóvel quando ela existe e, sem app, abre o browser.

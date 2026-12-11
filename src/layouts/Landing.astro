@@ -1,5 +1,5 @@
 ---
-// Página de entrada com lista de espera: usada em / («em breve») e em /devfest.
+// Página de entrada com lista de espera: usada em / («em breve»).
 import Base from './Base.astro';
 import Grao from '../components/Grao.astro';
 import Topo from '../components/Topo.astro';
@@ -16,10 +16,10 @@ interface Props {
   descricao: string;
   caminho: string;
   indexar?: boolean;
-  origem: 'devfest' | 'site';
   etiqueta: string;
   ogImagem?: string;
   ogAlt?: string;
+  esquema?: object;
   etiquetaLink?: string;
   etiquetaLinkNome?: string;
   sticker: string;
@@ -29,7 +29,7 @@ interface Props {
 }
 const p = Astro.props;
 ---
-<Base titulo={p.titulo} descricao={p.descricao} caminho={p.caminho} indexar={p.indexar} ogImagem={p.ogImagem} ogAlt={p.ogAlt}>
+<Base titulo={p.titulo} descricao={p.descricao} caminho={p.caminho} indexar={p.indexar} ogImagem={p.ogImagem} ogAlt={p.ogAlt} esquema={p.esquema}>
   <Grao />
   <Topo etiqueta={p.etiqueta} link={p.etiquetaLink} linkNome={p.etiquetaLinkNome} />
   <main>
@@ -45,23 +45,13 @@ const p = Astro.props;
         <Mae />
       </div>
       <div class="entrada-lista">
-        <Lista origem={p.origem} />
+        <Lista />
       </div>
     </section>
     <Ticker />
-    {p.origem === 'devfest' ? (
-      <>
-        <Eventos num="01" devfest />
-        <Inventario num="02" />
-        <Orienta num="03" />
-      </>
-    ) : (
-      <>
-        <Inventario num="01" />
-        <Eventos num="02" />
-        <Orienta num="03" />
-      </>
-    )}
+    <Inventario num="01" />
+    <Eventos num="02" />
+    <Orienta num="03" />
   </main>
   <Rodape />
 </Base>
