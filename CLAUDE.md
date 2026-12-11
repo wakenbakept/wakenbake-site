@@ -13,4 +13,4 @@ Escrever para o utilizador em português europeu. Nos textos do site e nas mensa
 - Nunca pôr segredos no repositório. `BREVO_API_KEY` e `TURNSTILE_SECRET` vivem só nos Secrets do Worker. O Claude nunca escreve nem vê chaves: abre o campo certo e o António cola.
 - O repositório é público: nada de dados de clientes, emails de pessoas, receitas, fichas técnicas ou preços de custo.
 - Robôs: alcance máximo em pesquisa e IA; bloquear só robôs abusivos. Na Cloudflare, nunca usar a definição global «Training: Block».
-- Fase atual: página «em breve» com lista de espera, sem preços nem encomendas.
+- Fase atual: página «em breve» com lista de espera e página de eventos com formulário de pedido, sem preços nem encomendas.

@@ -1,17 +1,14 @@
 ---
 // Eventos e quantidades grandes (B2B). Frase canónica da marca: «quantidades grandes, fora de horas? também se arranja. é falar.»
 import { SITE, INSTAGRAM_WEB } from '../config.js';
-interface Props { num: string; devfest?: boolean; }
-const { num, devfest = false } = Astro.props;
-const assunto = encodeURIComponent(devfest ? 'Evento (vim do DevFest)' : 'Evento ou quantidade grande');
+interface Props { num: string; }
+const { num } = Astro.props;
 ---
 <section class="evt" id="eventos" aria-labelledby="evt-titulo">
   <div class="evt-texto">
     <p class="etiqueta">{num} · EVENTOS E QUANTIDADES</p>
     <h2 id="evt-titulo" class="evt-titulo">quantidades grandes, fora de horas?<br /><span>também se arranja. é falar.</span></h2>
-    {devfest
-      ? <p class="evt-lead">o coffee break do devfest foi nosso.<br />o do teu evento pode ser o próximo.</p>
-      : <p class="evt-lead">coffee breaks, eventos, equipas.<br />pão e cenas na quantidade certa.</p>}
+    <p class="evt-lead">coffee breaks, eventos, equipas.<br />pão e cenas na quantidade certa.</p>
   </div>
 
   <div class="evt-cartao">
@@ -19,7 +16,7 @@ const assunto = encodeURIComponent(devfest ? 'Evento (vim do DevFest)' : 'Evento
 DOCES .......... BRIOCHE, ROLOS DE CANELA
 PARA ........... EVENTOS, EQUIPAS, ENCONTROS
 PRAZO .......... <span>COM TEMPO. SÃO 24 HORAS</span></pre>
-    <a class="evt-botao" href={`mailto:${SITE.email}?subject=${assunto}`}>FALAR SOBRE UM EVENTO</a>
+    <a class="evt-botao" href="/eventos">FALAR SOBRE UM EVENTO</a>
     <a class="evt-ig" href={INSTAGRAM_WEB} data-ig rel="noopener"><span>OU POR DM · @{SITE.instagram.toUpperCase()}</span><span aria-hidden="true">→</span></a>
   </div>
 </section>

@@ -18,9 +18,21 @@ Aprovada pelo António a 27/11/2026, depois de testar o staging no iPhone.
 - Partilha nas redes: imagem própria para a /devfest («já provaste. agora entra na lista») e texto alternativo nas imagens de partilha.
 - docs/infra: wakenbake.pt no ar.
 
-## v0.1.2 · por publicar
+## v0.1.2 · 28/11/2026
 Depois do DevFest: no sábado, uma inscrição a partir da /devfest ficou presa na verificação anti-robô (a Cloudflare pediu a caixa «confirme que é humano», o formulário esperou 10 segundos e deu erro sem dizer o que fazer).
 - O Turnstile carrega quando o formulário aparece no ecrã, não só quando se toca num campo.
 - Se a Cloudflare pedir a caixa, o formulário não envia: avisa «falta provares que és humano», marca a caixa e, depois do clique, a inscrição segue sozinha.
 - Mensagem de erro anti-robô mais clara.
 - «Estás dentro»: o email pode estar nas promoções ou no spam e vem de ola@wakenbake.pt.
+
+## v0.2.0 · por publicar
+Depois da auditoria de 11/12/2026 (130 visitas e 7 inscritos em duas semanas; a home estava no Google sem título nem descrição).
+- Origem de cada inscrição: o formulário lê os UTM do endereço e o site de onde a pessoa veio e grava no Brevo (FONTE, MEIO, CAMPANHA, REFERENCIA). Sem cookies, nada fica no navegador.
+- Página /eventos com formulário de pedido (nome, email, telefone opcional, para quando, pessoas, o que precisas). O pedido chega por email a ola@ (responder vai direto para a pessoa) e o contacto fica na lista «Pedidos de eventos (sem newsletter)» do Brevo. Caixa opcional para entrar também na lista de espera. Se o Brevo falhar, o pedido fica guardado e é reenviado.
+- Página /pedido-recebido: é o que conta um pedido de evento no Web Analytics. A /confirmado já contava as inscrições confirmadas.
+- Na home, «falar sobre um evento» abre a /eventos em vez do programa de email.
+- /devfest redireciona para o início com utm_source=devfest: quem ainda ler o QR entra na lista marcado como devfest. O DevFest 2026 fica como referência na /eventos.
+- Dados estruturados (schema.org, só com a cidade), /favicon.ico, HSTS de 30 dias.
+- O Worker usa a chave do Brevo uma vez por semana para ela não caducar por falta de uso; /api/estado mostra a data do último uso e os pedidos de eventos por reenviar.
+- Privacidade atualizada (origem da visita, formulário de eventos, quando carrega a verificação anti-robô).
+- Fora do código, a 11/12/2026: Search Console criado na conta da Wake n Bake (domínio validado por DNS), sitemap enviado e indexação da home pedida.

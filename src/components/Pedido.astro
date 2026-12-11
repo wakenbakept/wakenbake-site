@@ -1,0 +1,254 @@
+---
+// Formulário de pedidos de eventos e quantidades grandes (página /eventos).
+// O pedido chega por email a ola@ e o contacto fica numa lista à parte no Brevo, sem newsletter.
+import { SITE } from '../config.js';
+---
+<section class="cartao" aria-labelledby="pedido-titulo">
+  <div class="cartao-topo">
+    <h2 class="etiqueta" id="pedido-titulo">PEDIDO</h2>
+    <span class="etiqueta">EVENTOS E QUANTIDADES</span>
+  </div>
+
+  <p class="cartao-grande" aria-hidden="true">É<br /><span>FALAR.</span></p>
+  <p class="cartao-sub">diz o que precisas, para quando e para quantos. respondemos por email.</p>
+
+  <form class="pedido" data-pedido data-sitekey={SITE.turnstile} novalidate>
+    <div class="campo">
+      <label for="pedido-nome">NOME</label>
+      <input id="pedido-nome" name="nome" type="text" autocomplete="name" autocapitalize="words" maxlength="40" required />
+    </div>
+    <div class="campo">
+      <label for="pedido-email">EMAIL</label>
+      <input id="pedido-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="120" required />
+    </div>
+    <div class="campo">
+      <label for="pedido-telefone">TELEFONE <span>· SE QUISERES</span></label>
+      <input id="pedido-telefone" name="telefone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" />
+    </div>
+    <div class="par">
+      <div class="campo">
+        <label for="pedido-quando">PARA QUANDO</label>
+        <input id="pedido-quando" name="quando" type="text" maxlength="60" placeholder="dia ou semana" />
+      </div>
+      <div class="campo">
+        <label for="pedido-pessoas">PESSOAS</label>
+        <input id="pedido-pessoas" name="pessoas" type="text" inputmode="numeric" maxlength="5" placeholder="aprox." />
+      </div>
+    </div>
+    <div class="campo">
+      <label for="pedido-mensagem">O QUE PRECISAS</label>
+      <textarea id="pedido-mensagem" name="mensagem" rows="5" maxlength="1500" required></textarea>
+    </div>
+    <div class="armadilha" aria-hidden="true">
+      <label for="pedido-site">Não preencher</label>
+      <input id="pedido-site" name="site" type="text" tabindex="-1" autocomplete="off" />
+    </div>
+    <label class="consentimento">
+      <input type="checkbox" name="lista" />
+      <span>já agora, quero receber os avisos de fornada e as novidades da wake n bake por email. saio quando quiser.</span>
+    </label>
+    <div class="cf-turnstile"></div>
+    <button type="submit" class="botao" data-botao>ENVIAR PEDIDO</button>
+    <p class="aviso" data-aviso role="status" aria-live="polite"></p>
+    <p class="nota">usamos estes dados só para te responder. <a href="/privacidade">privacidade</a></p>
+  </form>
+</section>
+
+<script>
+  import { origemDaVisita } from '../scripts/origem';
+
+  const form = document.querySelector<HTMLFormElement>('[data-pedido]');
+  if (form) {
+    const botao = form.querySelector<HTMLButtonElement>('[data-botao]')!;
+    const aviso = form.querySelector<HTMLElement>('[data-aviso]')!;
+    const caixa = form.querySelector<HTMLElement>('.cf-turnstile')!;
+    // Em local usa a chave de teste da Cloudflare (passa sempre).
+    const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+    const sitekey = local ? '1x00000000000000000000AA' : form.dataset.sitekey || '';
+    let tsToken = '';
+    let tsPedido = false;
+    let widget: string | undefined;
+    // Igual à lista de espera: se a Cloudflare pedir a caixa «confirme que é humano»,
+    // avisamos e, depois do clique, o pedido segue sozinho.
+    let precisaClique = false;
+    let envioPendente = false;
+    const avisarCaixa = () => {
+      aviso.textContent = 'falta provares que és humano: carrega na caixa da cloudflare aqui em cima. o resto segue sozinho.';
+      caixa.classList.add('pede');
+      caixa.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+
+    const carregarTurnstile = () => {
+      if (tsPedido || !sitekey) return;
+      tsPedido = true;
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true;
+      s.addEventListener('load', () => {
+        // @ts-ignore: o Turnstile fica em window quando carrega
+        widget = window.turnstile.render(caixa, {
+          sitekey,
+          action: 'evento',
+          appearance: 'interaction-only',
+          theme: 'dark',
+          language: 'auto',
+          size: 'flexible',
+          callback: (t: string) => {
+            tsToken = t;
+            precisaClique = false;
+            caixa.classList.remove('pede');
+            if (envioPendente) {
+              envioPendente = false;
+              aviso.textContent = '';
+              form.requestSubmit();
+            }
+          },
+          'before-interactive-callback': () => {
+            precisaClique = true;
+            if (envioPendente) avisarCaixa();
+          },
+          'after-interactive-callback': () => { precisaClique = false; },
+          'expired-callback': () => { tsToken = ''; },
+          'error-callback': () => { tsToken = ''; },
+        });
+      });
+      document.head.appendChild(s);
+    };
+    form.addEventListener('focusin', carregarTurnstile, { once: true });
+    form.addEventListener('pointerdown', carregarTurnstile, { once: true });
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entradas) => {
+        if (entradas.some((en) => en.isIntersecting)) { carregarTurnstile(); io.disconnect(); }
+      }, { rootMargin: '200px' });
+      io.observe(form);
+    } else {
+      carregarTurnstile();
+    }
+
+    const token = (): Promise<string> => new Promise((resolve) => {
+      carregarTurnstile();
+      const t0 = Date.now();
+      const ver = () => {
+        if (tsToken || precisaClique || Date.now() - t0 > 10000) resolve(tsToken);
+        else setTimeout(ver, 200);
+      };
+      ver();
+    });
+
+    const ERROS: Record<string, string> = {
+      nome: 'falta o teu nome.',
+      dados: 'esse email não parece bem. confirma e tenta outra vez.',
+      mensagem: 'falta dizeres o que precisas. duas linhas chegam.',
+      'anti-spam': 'a verificação anti-robô não passou. espera dois segundos e carrega outra vez em enviar pedido.',
+      geral: 'não deu. tenta outra vez daqui a pouco ou manda DM no instagram.',
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      aviso.textContent = '';
+      const dados = new FormData(form);
+      const nome = String(dados.get('nome') || '').trim();
+      const email = String(dados.get('email') || '').trim();
+      const mensagem = String(dados.get('mensagem') || '').trim();
+      if (nome.length < 2) { aviso.textContent = ERROS.nome; form.nome.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { aviso.textContent = ERROS.dados; form.email.focus(); return; }
+      if (mensagem.length < 10) { aviso.textContent = ERROS.mensagem; form.mensagem.focus(); return; }
+
+      botao.disabled = true;
+      botao.textContent = 'A ENVIAR…';
+      try {
+        const turnstile = await token();
+        if (!turnstile) {
+          if (precisaClique) {
+            envioPendente = true;
+            avisarCaixa();
+          } else {
+            aviso.textContent = ERROS['anti-spam'];
+          }
+          botao.disabled = false;
+          botao.textContent = 'ENVIAR PEDIDO';
+          return;
+        }
+        const r = await fetch('/api/evento', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            nome,
+            email,
+            telefone: String(dados.get('telefone') || '').trim(),
+            quando: String(dados.get('quando') || '').trim(),
+            pessoas: String(dados.get('pessoas') || '').trim(),
+            mensagem,
+            lista: Boolean(dados.get('lista')),
+            site: String(dados.get('site') || ''),
+            turnstile,
+            ...origemDaVisita(),
+          }),
+        });
+        const j = await r.json().catch(() => ({ ok: false, erro: 'geral' }));
+        if (j.ok) {
+          // Página própria de confirmação: é o que conta o pedido na estatística, sem cookies.
+          location.assign('/pedido-recebido');
+          return;
+        }
+        aviso.textContent = ERROS[j.erro] || ERROS.geral;
+      } catch {
+        aviso.textContent = ERROS.geral;
+      }
+      tsToken = '';
+      // @ts-ignore: o Turnstile fica em window quando carrega
+      try { if (widget) window.turnstile?.reset(widget); } catch {}
+      botao.disabled = false;
+      botao.textContent = 'ENVIAR PEDIDO';
+    });
+  }
+</script>
+
+<style>
+  .cartao {
+    background: var(--preto); border: 1px solid var(--linha);
+    padding: 26px clamp(18px, 4vw, 30px) 28px; width: 100%; max-width: 480px;
+  }
+  .cartao-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px dashed var(--fechado); padding-bottom: 14px; }
+  .cartao-topo .etiqueta { margin: 0; font-weight: 400; font-size: 11px; letter-spacing: 2px; }
+  .cartao-grande { font-family: var(--font-display); font-size: clamp(40px, 11vw, 52px); line-height: 0.95; margin: 18px 0 6px; color: var(--osso); }
+  .cartao-grande span { color: var(--betao); }
+  .cartao-sub { margin: 10px 0 0; font-size: 12px; line-height: 1.7; color: var(--betao); }
+
+  .pedido { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; border-top: 1px dashed var(--fechado); padding-top: 20px; }
+  .par { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
+  .campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .campo label { font-size: 11px; letter-spacing: 2px; color: var(--betao); }
+  .campo label span { color: var(--betao-escuro); }
+  .campo input, .campo textarea {
+    font: inherit; font-size: 16px; color: var(--osso); background: var(--cartao);
+    border: 1px solid var(--linha); border-radius: 0; padding: 12px 14px; width: 100%;
+  }
+  .campo textarea { resize: vertical; min-height: 120px; line-height: 1.6; }
+  .campo input::placeholder { color: var(--betao-escuro); font-size: 13px; }
+  .campo input:focus, .campo textarea:focus { outline: none; border-color: var(--osso); }
+  .armadilha { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+  .consentimento { display: grid; grid-template-columns: 22px 1fr; gap: 12px; align-items: start; font-size: 12px; line-height: 1.7; color: var(--betao); cursor: pointer; }
+  .consentimento input {
+    appearance: none; -webkit-appearance: none; margin: 2px 0 0; width: 20px; height: 20px;
+    border: 1px solid var(--betao); background: transparent; display: grid; place-content: center; cursor: pointer;
+  }
+  .consentimento input::before { content: ''; width: 10px; height: 10px; background: var(--osso); transform: scale(0); transition: transform 0.12s; }
+  .consentimento input:checked { border-color: var(--osso); }
+  .consentimento input:checked::before { transform: scale(1); }
+
+  .cf-turnstile:empty { display: none; }
+  .cf-turnstile.pede { outline: 1px dashed var(--osso); outline-offset: 6px; }
+
+  .botao {
+    font-family: var(--font-display); font-size: 20px; letter-spacing: 0.5px; color: var(--preto);
+    background: var(--osso); border: 1px solid var(--osso); padding: 15px 20px; cursor: pointer; width: 100%;
+  }
+  .botao:hover { background: var(--preto); color: var(--osso); }
+  .botao:disabled { background: var(--fechado); border-color: var(--fechado); color: var(--osso); cursor: wait; }
+  .aviso { margin: 0; font-size: 12px; color: var(--osso); min-height: 0; }
+  .aviso:empty { display: none; }
+  .nota { margin: 0; font-size: 11px; letter-spacing: 1px; color: var(--betao); text-align: center; }
+  .nota a { color: var(--osso); text-decoration: underline; text-underline-offset: 3px; }
+</style>

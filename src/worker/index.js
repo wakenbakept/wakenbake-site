@@ -1,18 +1,26 @@
 // Worker do site wakenbake.pt.
-// Serve o site estático (pasta dist, via ASSETS) e trata da lista de espera em /api/lista.
+// Serve o site estático (pasta dist, via ASSETS), trata da lista de espera em /api/lista
+// e dos pedidos de eventos em /api/evento.
 // Segredos (só nos Secrets do Worker, nunca no repositório): BREVO_API_KEY, TURNSTILE_SECRET.
 
 const BREVO = 'https://api.brevo.com/v3';
-const CFG_VERSAO = 5; // subir quando mudar o que o setup cria no Brevo
+const CFG_VERSAO = 6; // subir quando mudar o que o setup cria no Brevo
+// A chave leva a versão: produção e pré-visualizações partilham o KV e podem correr versões diferentes.
+const CFG_CHAVE = `cfg:brevo:v${CFG_VERSAO}`;
 const NOMES = {
   pasta: 'Wake n Bake',
   lista: 'Lista de espera',
   testes: 'Testes',
+  eventos: 'Pedidos de eventos (sem newsletter)',
   template: 'WNB · confirmar lista de espera',
 };
 const PENDENTE_TTL = 60 * 60 * 24 * 30; // 30 dias
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
 const NOME_RE = /^[\p{L}\p{M}' .-]{2,40}$/u;
+const PING_DIAS = 7; // de quantos em quantos dias se usa a chave do Brevo, para não caducar por falta de uso
+
+// Origem da visita (utm_source, utm_medium, utm_campaign e site de onde veio): só letras, números, ponto, traço.
+const limpo = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40);
 
 export default {
   async fetch(request, env, ctx) {
@@ -25,6 +33,19 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
 
+    // A página do DevFest 2026 fechou: quem ainda ler o QR vai para o início e fica marcado como devfest.
+    if (url.pathname === '/devfest' || url.pathname === '/devfest/') {
+      return Response.redirect(`${url.origin}/?utm_source=devfest&utm_medium=qr`, 301);
+    }
+
+    if (url.pathname === '/api/evento') {
+      try {
+        return await evento(request, env, url);
+      } catch (e) {
+        console.error('evento', String(e && e.message || e));
+        return json({ ok: false, erro: 'geral' }, 500);
+      }
+    }
     if (url.pathname === '/api/lista') {
       try {
         return await lista(request, env, ctx, url);
@@ -44,32 +65,48 @@ export default {
     return r;
   },
 
-  // De 30 em 30 minutos: reenvia para o Brevo inscrições que ficaram guardadas quando o Brevo falhou.
+  // De 30 em 30 minutos: reenvia para o Brevo o que ficou guardado quando o Brevo falhou
+  // e, uma vez por semana, usa a chave do Brevo para ela não caducar.
   async scheduled(_evento, env, ctx) {
-    ctx.waitUntil(reenviarPendentes(env));
+    ctx.waitUntil(reenviarPendentes(env).then(() => pingBrevo(env)));
   },
 };
 
 // ---------- lista de espera ----------
 
-async function lista(request, env, ctx, url) {
-  if (request.method !== 'POST') return json({ ok: false, erro: 'metodo' }, 405, { Allow: 'POST' });
+// Verificações comuns aos dois formulários. Devolve { d } com os dados ou { resposta } para devolver já.
+async function lerPedido(request, url) {
+  if (request.method !== 'POST') return { resposta: json({ ok: false, erro: 'metodo' }, 405, { Allow: 'POST' }) };
 
   const origem = request.headers.get('Origin');
-  if (!origem || new URL(origem).host !== url.host) return json({ ok: false, erro: 'origem' }, 403);
-  if (!(request.headers.get('content-type') || '').includes('application/json')) return json({ ok: false, erro: 'dados' }, 415);
+  if (!origem || new URL(origem).host !== url.host) return { resposta: json({ ok: false, erro: 'origem' }, 403) };
+  if (!(request.headers.get('content-type') || '').includes('application/json')) return { resposta: json({ ok: false, erro: 'dados' }, 415) };
 
   const texto = await request.text();
-  if (texto.length > 4096) return json({ ok: false, erro: 'dados' }, 413);
+  if (texto.length > 4096) return { resposta: json({ ok: false, erro: 'dados' }, 413) };
   let d;
-  try { d = JSON.parse(texto); } catch { return json({ ok: false, erro: 'dados' }, 400); }
+  try { d = JSON.parse(texto); } catch { return { resposta: json({ ok: false, erro: 'dados' }, 400) }; }
+  if (!d || typeof d !== 'object') return { resposta: json({ ok: false, erro: 'dados' }, 400) };
 
   // Armadilha para robôs: campo escondido preenchido = finge que correu bem e não guarda nada.
-  if (d.site) return json({ ok: true });
+  if (d.site) return { resposta: json({ ok: true }) };
+  return { d };
+}
+
+// De onde a pessoa chegou, lido do endereço (UTM) e do site anterior. Sem cookies.
+function visita(d) {
+  return { fonte: limpo(d.fonte), meio: limpo(d.meio), campanha: limpo(d.campanha), ref: limpo(d.ref) };
+}
+
+async function lista(request, env, ctx, url) {
+  const { d, resposta } = await lerPedido(request, url);
+  if (resposta) return resposta;
 
   const email = String(d.email || '').trim().toLowerCase();
   const nome = String(d.nome || '').trim().replace(/\s+/g, ' ');
-  const origemPagina = ['devfest', 'site'].includes(d.origem) ? d.origem : 'site';
+  const v = visita(d);
+  // Quem chega pelo QR do DevFest (redirecionado com utm_source=devfest) continua marcado como devfest.
+  const origemPagina = v.fonte === 'devfest' ? 'devfest' : 'site';
   const pagina = String(d.pagina || '').slice(0, 60).replace(/[^a-z0-9/_-]/gi, '');
 
   if (!EMAIL_RE.test(email) || email.length > 120) return json({ ok: false, erro: 'dados' }, 400);
@@ -77,13 +114,14 @@ async function lista(request, env, ctx, url) {
   if (d.consentimento !== true) return json({ ok: false, erro: 'consentimento' }, 400);
 
   const ip = request.headers.get('CF-Connecting-IP') || '';
-  if (!(await turnstileOk(env, d.turnstile, ip, url.hostname))) return json({ ok: false, erro: 'anti-spam' }, 403);
+  if (!(await turnstileOk(env, d.turnstile, ip, url.hostname, 'lista'))) return json({ ok: false, erro: 'anti-spam' }, 403);
 
   const inscricao = {
     email,
     nome,
     origem: origemPagina,
     pagina,
+    ...v,
     consentimento: env.CONSENTIMENTO_VERSAO,
     data: new Date().toISOString(),
     teste: !producao(env, url.hostname),
@@ -100,7 +138,100 @@ async function lista(request, env, ctx, url) {
   return json({ ok: true });
 }
 
-async function turnstileOk(env, token, ip, hostname) {
+// ---------- pedidos de eventos ----------
+
+async function evento(request, env, url) {
+  const { d, resposta } = await lerPedido(request, url);
+  if (resposta) return resposta;
+
+  const email = String(d.email || '').trim().toLowerCase();
+  const nome = String(d.nome || '').trim().replace(/\s+/g, ' ');
+  const telefone = String(d.telefone || '').replace(/[^0-9+ ]/g, '').trim().slice(0, 20);
+  const quando = String(d.quando || '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 60);
+  const pessoas = String(d.pessoas || '').replace(/[^0-9]/g, '').slice(0, 5);
+  const mensagem = String(d.mensagem || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, 1500);
+
+  if (!EMAIL_RE.test(email) || email.length > 120) return json({ ok: false, erro: 'dados' }, 400);
+  if (nome.length < 2 || !NOME_RE.test(nome)) return json({ ok: false, erro: 'nome' }, 400);
+  if (mensagem.length < 10) return json({ ok: false, erro: 'mensagem' }, 400);
+
+  const ip = request.headers.get('CF-Connecting-IP') || '';
+  if (!(await turnstileOk(env, d.turnstile, ip, url.hostname, 'evento'))) return json({ ok: false, erro: 'anti-spam' }, 403);
+
+  const teste = !producao(env, url.hostname);
+  const pedido = { email, nome, telefone, quando, pessoas, mensagem, ...visita(d), data: new Date().toISOString(), teste };
+
+  try {
+    await enviarPedido(env, pedido);
+  } catch (e) {
+    // O Brevo falhou: guarda para reenviar depois. O pedido não se perde.
+    console.error('pedido', String(e && e.message || e));
+    await env.LISTA_KV.put(`evento:${Date.now()}:${crypto.randomUUID()}`, JSON.stringify(pedido), { expirationTtl: PENDENTE_TTL });
+  }
+
+  // Só se a pessoa marcou a caixa: entra também na lista de espera, com confirmação por email.
+  if (d.lista === true) {
+    const inscricao = {
+      email, nome, origem: 'eventos', pagina: '/eventos', ...visita(d),
+      consentimento: env.CONSENTIMENTO_VERSAO, data: pedido.data, teste, regresso: `${url.origin}/confirmado`,
+    };
+    try {
+      await enviarBrevo(env, inscricao);
+    } catch (e) {
+      console.error('brevo', String(e && e.message || e));
+      await env.LISTA_KV.put(`pendente:${Date.now()}:${crypto.randomUUID()}`, JSON.stringify(inscricao), { expirationTtl: PENDENTE_TTL });
+    }
+  }
+  return json({ ok: true });
+}
+
+// O pedido chega por email a ola@ (responder vai direto para a pessoa) e o contacto fica registado
+// numa lista à parte no Brevo, que não recebe newsletter.
+async function enviarPedido(env, p) {
+  const linhas = [
+    'Pedido de evento pelo site',
+    '',
+    `Nome: ${p.nome}`,
+    `Email: ${p.email}`,
+    `Telefone: ${p.telefone || 'não deu'}`,
+    `Para quando: ${p.quando || 'não disse'}`,
+    `Pessoas: ${p.pessoas || 'não disse'}`,
+    `Chegou por: ${[p.fonte, p.meio, p.campanha].filter(Boolean).join(' / ') || p.ref || 'direto'}`,
+    '',
+    'O que precisa:',
+    p.mensagem,
+    '',
+    'Responder a este email vai direto para a pessoa.',
+  ];
+  await brevo(env, '/smtp/email', {
+    method: 'POST',
+    body: JSON.stringify({
+      sender: { name: 'Site Wake n Bake', email: env.BREVO_REMETENTE },
+      to: [{ email: env.BREVO_REMETENTE, name: env.BREVO_REMETENTE_NOME }],
+      replyTo: { email: p.email, name: p.nome },
+      subject: `${p.teste ? '[TESTE] ' : ''}Pedido de evento: ${p.nome}`,
+      textContent: linhas.join('\n'),
+      tags: ['evento'],
+    }),
+  });
+
+  // Registo do contacto: não trava o pedido se falhar (o email já seguiu).
+  try {
+    const cfg = await configBrevo(env);
+    const lista = p.teste ? cfg.testes : cfg.eventos;
+    try {
+      await brevo(env, '/contacts', { method: 'POST', body: JSON.stringify({ email: p.email, attributes: { [cfg.nomeAtributo]: p.nome }, listIds: [lista] }) });
+    } catch (e) {
+      // Já existe (por exemplo, está na lista de espera): só o junta à lista dos pedidos, sem mexer no resto.
+      if (e.status !== 400) throw e;
+      await brevo(env, `/contacts/lists/${lista}/contacts/add`, { method: 'POST', body: JSON.stringify({ emails: [p.email] }) });
+    }
+  } catch (e) {
+    console.error('contacto evento', String(e && e.message || e));
+  }
+}
+
+async function turnstileOk(env, token, ip, hostname, acao) {
   if (!env.TURNSTILE_SECRET) return false;
   if (!token || typeof token !== 'string' || token.length > 2048) return false;
   // Desenvolvimento local com a chave de teste da Cloudflare (que aceita sempre): não sai para a rede.
@@ -118,7 +249,7 @@ async function turnstileOk(env, token, ip, hostname) {
     return false;
   }
   if (!j.success) return false;
-  if (j.action && j.action !== 'lista') return false;
+  if (j.action && j.action !== acao) return false;
   // O token tem de ter sido emitido para este mesmo domínio (ou um subdomínio de workers.dev deste Worker).
   return !j.hostname || j.hostname === hostname;
 }
@@ -156,6 +287,10 @@ async function enviarBrevo(env, ins) {
     CONSENTIMENTO_VERSAO: ins.consentimento,
     CONSENTIMENTO_DATA: ins.data.slice(0, 10),
   };
+  if (ins.fonte) atributos.FONTE = ins.fonte;
+  if (ins.meio) atributos.MEIO = ins.meio;
+  if (ins.campanha) atributos.CAMPANHA = ins.campanha;
+  if (ins.ref) atributos.REFERENCIA = ins.ref;
   atributos[cfg.nomeAtributo] = ins.nome;
   await brevo(env, '/contacts/doubleOptinConfirmation', {
     method: 'POST',
@@ -172,7 +307,7 @@ async function enviarBrevo(env, ins) {
 // O Worker monta sozinho o que precisa no Brevo (pasta, listas, atributos, remetente e email de confirmação)
 // e guarda os IDs no KV. Assim não há IDs escritos à mão no código.
 async function configBrevo(env) {
-  const guardada = await env.LISTA_KV.get('cfg:brevo', 'json');
+  const guardada = await env.LISTA_KV.get(CFG_CHAVE, 'json');
   if (guardada && guardada.versao === CFG_VERSAO) return guardada;
 
   try {
@@ -192,6 +327,7 @@ async function configBrevo(env) {
     };
     cfg.lista = await achar(NOMES.lista);
     cfg.testes = await achar(NOMES.testes);
+    cfg.eventos = await achar(NOMES.eventos);
 
     const attrs = await brevo(env, '/contacts/attributes');
     const normais = new Set((attrs.attributes || []).filter((a) => a.category === 'normal').map((a) => a.name));
@@ -200,6 +336,10 @@ async function configBrevo(env) {
       [cfg.nomeAtributo, 'text'],
       ['ORIGEM', 'text'],
       ['PAGINA', 'text'],
+      ['FONTE', 'text'],
+      ['MEIO', 'text'],
+      ['CAMPANHA', 'text'],
+      ['REFERENCIA', 'text'],
       ['CONSENTIMENTO_VERSAO', 'text'],
       ['CONSENTIMENTO_DATA', 'date'],
     ];
@@ -240,7 +380,7 @@ async function configBrevo(env) {
     }
 
     cfg.feito = new Date().toISOString();
-    await env.LISTA_KV.put('cfg:brevo', JSON.stringify(cfg));
+    await env.LISTA_KV.put(CFG_CHAVE, JSON.stringify(cfg));
     await env.LISTA_KV.delete('cfg:erro');
     return cfg;
   } catch (e) {
@@ -250,26 +390,43 @@ async function configBrevo(env) {
 }
 
 async function reenviarPendentes(env) {
-  const { keys } = await env.LISTA_KV.list({ prefix: 'pendente:', limit: 50 });
-  for (const k of keys) {
-    const ins = await env.LISTA_KV.get(k.name, 'json');
-    if (!ins) continue;
-    try {
-      await enviarBrevo(env, ins);
-      await env.LISTA_KV.delete(k.name);
-    } catch (e) {
-      console.error('reenvio', String(e && e.message || e));
-      return; // o Brevo continua em baixo: tenta na próxima volta
+  for (const [prefixo, enviar] of [['pendente:', enviarBrevo], ['evento:', enviarPedido]]) {
+    const { keys } = await env.LISTA_KV.list({ prefix: prefixo, limit: 50 });
+    for (const k of keys) {
+      const guardado = await env.LISTA_KV.get(k.name, 'json');
+      if (!guardado) continue;
+      try {
+        await enviar(env, guardado);
+        await env.LISTA_KV.delete(k.name);
+      } catch (e) {
+        console.error('reenvio', String(e && e.message || e));
+        return; // o Brevo continua em baixo: tenta na próxima volta
+      }
     }
+  }
+}
+
+// A chave do Brevo caduca se passar 90 dias sem ser usada. Com poucas inscrições isso pode acontecer,
+// por isso uma vez por semana faz-se um pedido leve (lê uma lista) e guarda-se a data.
+async function pingBrevo(env) {
+  try {
+    const ultimo = await env.LISTA_KV.get('ping:brevo');
+    if (ultimo && Date.now() - Date.parse(ultimo) < PING_DIAS * 86400000) return;
+    await brevo(env, '/contacts/lists?limit=1&offset=0');
+    await env.LISTA_KV.put('ping:brevo', new Date().toISOString());
+  } catch (e) {
+    console.error('ping brevo', String(e && e.message || e));
   }
 }
 
 // Estado sem dados pessoais nem segredos: serve para confirmar que está tudo ligado.
 async function estado(env) {
-  const [cfg, erro, pend] = await Promise.all([
-    env.LISTA_KV.get('cfg:brevo', 'json'),
+  const [cfg, erro, pend, pedidos, ping] = await Promise.all([
+    env.LISTA_KV.get(CFG_CHAVE, 'json'),
     env.LISTA_KV.get('cfg:erro', 'json'),
     env.LISTA_KV.list({ prefix: 'pendente:', limit: 100 }),
+    env.LISTA_KV.list({ prefix: 'evento:', limit: 100 }),
+    env.LISTA_KV.get('ping:brevo'),
   ]);
   return json({
     brevoChave: Boolean(env.BREVO_API_KEY),
@@ -277,6 +434,8 @@ async function estado(env) {
     brevoConfigurado: Boolean(cfg && cfg.versao === CFG_VERSAO),
     ultimoErroSetup: erro ? erro.quando : null,
     pendentes: pend.keys.length,
+    pedidosEventosPendentes: pedidos.keys.length,
+    ultimoUsoChaveBrevo: ping ? ping.slice(0, 10) : null,
   });
 }
 

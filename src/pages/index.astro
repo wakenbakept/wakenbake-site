@@ -1,11 +1,12 @@
 ---
 import Landing from '../layouts/Landing.astro';
+import { ESQUEMA } from '../config.js';
 ---
 <Landing
   titulo="Wake n Bake · pão de massa-mãe em Faro"
   descricao="Pão de massa-mãe feito em Faro. Farinha, água, sal. O site está a fermentar: entra na lista de espera e sabes primeiro."
   caminho="/"
-  origem="site"
+  esquema={ESQUEMA}
   etiqueta="EM BREVE"
   sticker="EM BREVE"
   linha1="o site está"

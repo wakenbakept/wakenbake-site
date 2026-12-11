@@ -10,12 +10,15 @@ interface Props {
   // Imagem de partilha (WhatsApp, LinkedIn, Instagram, X) e o seu texto alternativo.
   ogImagem?: string;
   ogAlt?: string;
+  // Dados estruturados (schema.org) para os motores de busca. É um bloco de dados, não corre como script.
+  esquema?: object;
 }
 
 const {
   titulo, descricao, caminho, indexar = true,
   ogImagem = '/img/og.png',
   ogAlt = 'Wake n Bake, massa (mãe) clandestina em Faro: o site está a fermentar. A lista sabe primeiro.',
+  esquema,
 } = Astro.props;
 const canonico = new URL(caminho, SITE.base).href;
 const og = new URL(ogImagem, SITE.base).href;
@@ -31,6 +34,7 @@ const og = new URL(ogImagem, SITE.base).href;
     {!indexar && <meta name="robots" content="noindex, follow" />}
     <meta name="theme-color" content="#0A0A0A" />
     <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/Anton-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -47,6 +51,7 @@ const og = new URL(ogImagem, SITE.base).href;
     <meta property="og:image:alt" content={ogAlt} />
     <meta name="twitter:image:alt" content={ogAlt} />
     <meta name="twitter:card" content="summary_large_image" />
+    {esquema && <script type="application/ld+json" set:html={JSON.stringify(esquema)} />}
     {SITE.analytics && (
       <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: SITE.analytics })}></script>
     )}
