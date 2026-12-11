@@ -7,8 +7,9 @@ const DIST = 'dist';
 const erros = [];
 const erro = (m) => erros.push(m);
 
-const obrigatorios = ['index.html', 'eventos.html', 'pedido-recebido.html', 'privacidade.html', 'confirmado.html', '404.html', 'favicon.ico', 'robots.txt', 'sitemap.xml', '_headers', '.well-known/security.txt'];
+const obrigatorios = ['index.html', 'catering.html', 'llms.txt', 'pedido-recebido.html', 'privacidade.html', 'confirmado.html', '404.html', 'favicon.ico', 'robots.txt', 'sitemap.xml', '_headers', '.well-known/security.txt'];
 if (existsSync(join(DIST, 'devfest.html'))) erro('devfest.html não devia existir: a /devfest é redirecionada pelo Worker');
+if (existsSync(join(DIST, 'eventos.html'))) erro('eventos.html não devia existir: a /eventos é redirecionada para /catering pelo Worker');
 for (const f of obrigatorios) if (!existsSync(join(DIST, f))) erro(`falta ${f}`);
 
 const semIndexar = new Set(['pedido-recebido.html', 'confirmado.html', '404.html']);
@@ -49,7 +50,7 @@ for (const p of todos) {
 
 const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
 if (/devfest|confirmado|pedido-recebido/.test(sitemap)) erro('sitemap.xml: não deve listar páginas noindex nem redirecionadas');
-if (!/\/eventos</.test(sitemap)) erro('sitemap.xml: falta /eventos');
+if (!/\/catering</.test(sitemap)) erro('sitemap.xml: falta /catering');
 
 if (erros.length) {
   console.error(`✗ ${erros.length} problema(s):\n- ${erros.join('\n- ')}`);

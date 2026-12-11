@@ -1,5 +1,7 @@
 ---
-// Eventos e quantidades grandes: página própria com formulário de pedido.
+// Catering de coffee breaks, eventos e quantidades grandes: página própria com formulário de pedido.
+// O endereço é /catering porque é assim que este serviço se procura («catering faro», «empresas catering faro»);
+// /eventos redireciona para aqui. Título, descrição e dados estruturados levam os termos de pesquisa; o título grande fica na voz da marca.
 // O DevFest 2026 (primeiro evento) fica aqui como referência; a antiga /devfest redireciona para o início.
 import Base from '../layouts/Base.astro';
 import Grao from '../components/Grao.astro';
@@ -7,24 +9,39 @@ import Topo from '../components/Topo.astro';
 import Pedido from '../components/Pedido.astro';
 import Rodape from '../components/Rodape.astro';
 import { SITE, ESQUEMA, INSTAGRAM_WEB } from '../config.js';
+
+const DESCRICAO = 'Catering de coffee breaks e pão para eventos em Faro: sandes em pão de massa-mãe, focaccia, brioche e rolos de canela. Diz o que precisas, para quando e para quantos.';
+const esquema = [
+  ESQUEMA,
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: 'Catering de coffee breaks e pão para eventos',
+    serviceType: 'Catering de coffee breaks',
+    description: DESCRICAO,
+    url: `${SITE.base}/catering`,
+    provider: { '@type': 'Bakery', name: SITE.nome, url: `${SITE.base}/` },
+    areaServed: { '@type': 'City', name: 'Faro' },
+  },
+];
 ---
 <Base
-  titulo="Pão para eventos e coffee breaks em Faro · Wake n Bake"
-  descricao="Pão de massa-mãe, sandes, focaccia e brioche para coffee breaks, eventos e equipas em Faro. Diz o que precisas, para quando e para quantos."
-  caminho="/eventos"
-  esquema={ESQUEMA}
+  titulo="Catering de coffee breaks em Faro · Wake n Bake"
+  descricao={DESCRICAO}
+  caminho="/catering"
+  esquema={esquema}
 >
   <Grao />
-  <Topo etiqueta="EVENTOS" />
+  <Topo etiqueta="CATERING" />
   <main>
     <section class="entrada">
       <div class="entrada-texto">
-        <p class="etiqueta">EVENTOS E QUANTIDADES · FARO</p>
+        <p class="etiqueta">CATERING · COFFEE BREAKS · FARO</p>
         <h1 class="titulo">
           <span class="titulo-1">quantidades grandes, fora de horas?</span>
           <span class="titulo-2">também se arranja.</span>
         </h1>
-        <p class="entrada-intro">coffee breaks, eventos, equipas.<br />pão e cenas na quantidade certa.</p>
+        <p class="entrada-intro">catering de coffee breaks em faro, para eventos e equipas.<br />pão de massa-mãe e cenas na quantidade certa.</p>
 
         <pre class="dados" aria-label="O que fazemos">O QUE SAI ...... PÃO, SANDES, FOCACCIA
 DOCES .......... BRIOCHE, ROLOS DE CANELA

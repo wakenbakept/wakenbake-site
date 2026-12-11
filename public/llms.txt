@@ -1,0 +1,23 @@
+# Wake n Bake
+
+> Micropadaria de pão de massa-mãe em Faro, Algarve, Portugal. Fornadas ao fim de semana, só por encomenda, em lotes limitados. Também faz catering de coffee breaks e pão para eventos e equipas.
+
+Wake n Bake («massa mãe clandestina») faz pão de trigo e pão de trigo integral de massa-mãe (farinha, água e sal, sem aditivos, processo de 24 horas) e focaccia de sal e alecrim. Brioche e rolos de canela estão a chegar. Não tem loja física nem loja online.
+
+## Como se encomenda
+
+- À quinta de manhã, quando há fornada, quem está na lista de espera recebe o aviso por email, antes do Instagram.
+- As encomendas fazem-se até sexta, por mensagem direta no Instagram (@wakenbakept).
+- A recolha é ao sábado ou ao domingo, das 12:00 às 13:00, perto do Liceu, em Faro.
+- Nem todos os fins de semana há fornada.
+
+## Páginas
+
+- [Início e lista de espera](https://wakenbake.pt/): produtos, como se encomenda e inscrição para saber da fornada primeiro.
+- [Catering de coffee breaks e eventos](https://wakenbake.pt/catering): sandes em pão de massa-mãe, focaccia, brioche e rolos de canela para coffee breaks, eventos e equipas em Faro, com formulário de pedido. Fez os coffee breaks do DevFest 2026 do GDG Faro.
+- [Privacidade](https://wakenbake.pt/privacidade): como são tratados os dados da lista de espera e dos pedidos.
+
+## Contacto
+
+- Instagram: https://www.instagram.com/wakenbakept/
+- Email: ola@wakenbake.pt

@@ -38,6 +38,11 @@ export default {
       return Response.redirect(`${url.origin}/?utm_source=devfest&utm_medium=qr`, 301);
     }
 
+    // O serviço procura-se como «catering»: a página vive em /catering e /eventos aponta para lá.
+    if (url.pathname === '/eventos' || url.pathname === '/eventos/') {
+      return Response.redirect(`${url.origin}/catering${url.search}`, 301);
+    }
+
     if (url.pathname === '/api/evento') {
       try {
         return await evento(request, env, url);
@@ -172,7 +177,7 @@ async function evento(request, env, url) {
   // Só se a pessoa marcou a caixa: entra também na lista de espera, com confirmação por email.
   if (d.lista === true) {
     const inscricao = {
-      email, nome, origem: 'eventos', pagina: '/eventos', ...visita(d),
+      email, nome, origem: 'eventos', pagina: '/catering', ...visita(d),
       consentimento: env.CONSENTIMENTO_VERSAO, data: pedido.data, teste, regresso: `${url.origin}/confirmado`,
     };
     try {
